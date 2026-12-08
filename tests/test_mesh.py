@@ -1,13 +1,60 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 import unittest
 from types import SimpleNamespace
+from unittest import mock
 
 _HAS_PROPERTY_DEPS = all(
     importlib.util.find_spec(name) is not None
     for name in ("numpy", "trimesh", "vtkmodules")
 )
+
+
+@unittest.skipUnless(importlib.util.find_spec("scipy"), "requires scipy")
+class QhullTests(unittest.TestCase):
+    def test_qhull_builds_an_outward_solid_from_unquantized_points(self) -> None:
+        import numpy as np
+        import trimesh
+
+        from sim_asset_tools.mesh.coacd import decompose_mesh
+
+        mesh = trimesh.creation.box(extents=(0.12, 0.21, 0.31))
+        mesh.apply_translation((0.513, -0.127, 0.287))
+        points = np.vstack([mesh.vertices, mesh.centroid])
+        stock = mock.Mock(side_effect=AssertionError("stock hull should not run"))
+        sources = mock.Mock(return_value=[points])
+        module = SimpleNamespace(
+            Mesh=mock.Mock(), run_coacd=stock, run_coacd_source_points=sources
+        )
+
+        with mock.patch.dict(sys.modules, {"coacd": module}):
+            (part,) = decompose_mesh(mesh, hull_backend="qhull", seed=None)
+
+        self.assertTrue(part.is_volume)
+        stock.assert_not_called()
+        self.assertNotIn("seed", sources.call_args.kwargs)
+        np.testing.assert_array_equal(
+            np.unique(part.vertices, axis=0), np.unique(mesh.vertices, axis=0)
+        )
+        self.assertAlmostEqual(part.volume, mesh.volume)
+
+    def test_qhull_requires_the_source_point_api(self) -> None:
+        import trimesh
+
+        from sim_asset_tools.mesh.coacd import decompose_mesh
+
+        stock = mock.Mock()
+        module = SimpleNamespace(Mesh=mock.Mock(), run_coacd=stock)
+        with (
+            mock.patch.dict(sys.modules, {"coacd": module}),
+            self.assertRaisesRegex(RuntimeError, "run_coacd_source_points"),
+        ):
+            decompose_mesh(trimesh.creation.box(), hull_backend="qhull")
+        stock.assert_not_called()
+
+
 @unittest.skipUnless(importlib.util.find_spec("numpy"), "requires numpy")
 class MeshTests(unittest.TestCase):
     def test_body_geometry_fingerprint_has_a_cross_repository_golden_value(

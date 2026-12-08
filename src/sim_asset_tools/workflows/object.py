@@ -8,8 +8,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from ..formats.manifest import MANIFEST_NAME
-from ..formats.object_manifest import write_object_manifest
 from ..formats.mjcf import write_object_mjcf
+from ..formats.object_manifest import write_object_manifest
 from ..formats.urdf import write_object_urdf
 from ..mesh.coacd import decompose_mesh
 from ..mesh.fingerprint import body_geometry_sha256
@@ -37,6 +37,7 @@ class ObjectRecipe:
     coacd_preprocess_resolution: int = 50
     coacd_real_metric: bool = False
     seed: int | None = 0
+    coacd_hull_backend: str = "coacd"
 
     @property
     def surface(self) -> SurfaceRecipe:
@@ -132,6 +133,7 @@ def prepare_object(
             preprocess_resolution=recipe.coacd_preprocess_resolution,
             real_metric=recipe.coacd_real_metric,
             seed=recipe.seed,
+            hull_backend=recipe.coacd_hull_backend,
         )
         if not decomposed_meshes:
             raise RuntimeError("CoACD did not produce any collision parts")
@@ -164,12 +166,15 @@ def prepare_object(
         artifacts = [source_copy, visual_path]
         models = [path for path in (mjcf_path, urdf_path) if path is not None]
         artifacts.extend(models)
+        manifest_recipe = asdict(recipe)
+        if recipe.coacd_hull_backend == "coacd":
+            del manifest_recipe["coacd_hull_backend"]
         write_object_manifest(
             staging_directory / MANIFEST_NAME,
             source_aabb_center=source_center,
             source_aabb_extents=source_extents,
             obb=oriented_bounding_box(visual_mesh),
-            recipe=asdict(recipe),
+            recipe=manifest_recipe,
             surface=visual_path,
             models=models,
             artifacts=artifacts,

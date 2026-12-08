@@ -26,6 +26,9 @@ dependencies = [
   "vtk==9.6.2",
 ]
 
+[project.optional-dependencies]
+qhull = ["scipy>=1.11"]
+
 [project.urls]
 ACVD = "https://github.com/valette/ACVD"
 OpenVDB = "https://github.com/AcademySoftwareFoundation/openvdb"

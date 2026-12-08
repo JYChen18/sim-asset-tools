@@ -26,6 +26,22 @@ x86_64, and macOS 12 or newer on Apple Silicon.
 See the [runnable examples](https://github.com/JYChen18/sim-asset-tools/blob/main/examples/README.md)
 for CLI commands and `uv run sim-assets --help` for all available options.
 
+## Qhull output
+
+The optional Qhull backend constructs the final collision hulls from the
+unquantized vertices of each CoACD group. From a sim-asset-tools checkout,
+install the `qhull` extra and the CoACD fork in a virtual environment.
+
+```bash
+uv pip install '.[qhull]' 'coacd @ git+https://github.com/JYChen18/CoACD.git@80c4465eccb58f2f6810003f1cc45024f182862e'
+sim-assets mesh coacd input.obj parts --hull-backend qhull
+sim-assets prepare object input.obj --output asset --coacd-hull-backend qhull
+```
+
+For batch preparation, pass the same flag to `sim-assets prepare objects`.
+The equivalent Python setting is `ObjectRecipe(coacd_hull_backend="qhull")`.
+The `coacd` backend is the default.
+
 ## Third-party software
 
 | Component | Version or source | Use | License |

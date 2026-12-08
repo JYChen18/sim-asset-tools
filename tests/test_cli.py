@@ -24,13 +24,22 @@ class CliTests(unittest.TestCase):
                 ),
                 mock.patch(
                     "sim_asset_tools.mesh.coacd.decompose_mesh", return_value=[part]
-                ),
+                ) as decompose,
             ):
                 result = cli.main(
-                    ["mesh", "coacd", "in.obj", str(output), "--overwrite"]
+                    [
+                        "mesh",
+                        "coacd",
+                        "in.obj",
+                        str(output),
+                        "--overwrite",
+                        "--hull-backend",
+                        "qhull",
+                    ]
                 )
 
             self.assertEqual(result, 0)
+            self.assertEqual(decompose.call_args.kwargs["hull_backend"], "qhull")
             self.assertFalse(stale.exists())
             self.assertTrue((output / "part_000.obj").is_file())
 

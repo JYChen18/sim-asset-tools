@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import argparse
 import sys
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Sequence
 
 
 def _add_surface_parameters(parser: argparse.ArgumentParser) -> None:
@@ -24,6 +24,7 @@ def _add_object_recipe(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--coacd-preprocess-mode", default="auto")
     parser.add_argument("--coacd-preprocess-resolution", type=int, default=50)
     parser.add_argument("--coacd-real-metric", action="store_true")
+    parser.add_argument("--coacd-hull-backend", choices=("coacd", "qhull"), default="coacd")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument(
         "--formats",
@@ -47,6 +48,7 @@ def _object_recipe(args: argparse.Namespace):
         coacd_preprocess_mode=args.coacd_preprocess_mode,
         coacd_preprocess_resolution=args.coacd_preprocess_resolution,
         coacd_real_metric=args.coacd_real_metric,
+        coacd_hull_backend=args.coacd_hull_backend,
         seed=args.seed,
     )
 
@@ -125,6 +127,7 @@ def _mesh_coacd(args: argparse.Namespace) -> int:
             preprocess_resolution=args.preprocess_resolution,
             real_metric=args.real_metric,
             seed=args.seed,
+            hull_backend=args.hull_backend,
         )
         if not parts:
             raise RuntimeError("CoACD did not produce any collision parts")
@@ -221,6 +224,7 @@ def _build_parser() -> argparse.ArgumentParser:
     coacd.add_argument("--preprocess-mode", default="auto")
     coacd.add_argument("--preprocess-resolution", type=int, default=50)
     coacd.add_argument("--real-metric", action="store_true")
+    coacd.add_argument("--hull-backend", choices=("coacd", "qhull"), default="coacd")
     coacd.add_argument("--seed", type=int, default=0)
     coacd.add_argument("--overwrite", action="store_true")
     coacd.set_defaults(func=_mesh_coacd)
