@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import shutil
 import tempfile
 from dataclasses import asdict, dataclass
@@ -16,7 +17,7 @@ from ..mesh.fingerprint import body_geometry_sha256
 from ..mesh.io import SUPPORTED_MESH_SUFFIXES, load_mesh
 from ..mesh.normalize import normalize_mesh
 from ..mesh.properties import collision_properties, oriented_bounding_box
-from ..mesh.validation import validate_mesh
+from ..mesh.validation import remove_microscopic_inverted_shells, validate_mesh
 from ..publish import ensure_safe_output, staged_directory
 from ..surface import SurfaceRecipe, prepare_surface
 
@@ -116,6 +117,11 @@ def prepare_object(
                 recipe.surface,
             )
             visual_mesh = load_mesh(acvd_output)
+            visual_mesh, removed_shells = remove_microscopic_inverted_shells(visual_mesh)
+            if removed_shells:
+                logging.getLogger(__name__).info(
+                    "Removed %d microscopic inverted shells from %s", removed_shells, input_path
+                )
             visual_path = staging_directory / "visual.obj"
             visual_mesh.export(visual_path)
             visual_mesh = load_mesh(visual_path)

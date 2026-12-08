@@ -26,6 +26,15 @@ x86_64, and macOS 12 or newer on Apple Silicon.
 See the [runnable examples](https://github.com/JYChen18/sim-asset-tools/blob/main/examples/README.md)
 for CLI commands and `uv run sim-assets --help` for all available options.
 
+## Prepared surface cleanup
+
+Object preparation removes microscopic inverted shells left by ACVD before
+validating the surface and generating convex parts. For a closed mesh with
+consistent winding, a disconnected negative-volume component is removed if
+its absolute volume is at most \(10^{-8}\) of the largest positive component
+and its longest bounding-box edge is at most 0.5% of that component's. The
+remaining surface is checked for closure and outward orientation.
+
 ## Qhull output
 
 The optional Qhull backend constructs the final collision hulls from the

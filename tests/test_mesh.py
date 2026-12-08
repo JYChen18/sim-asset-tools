@@ -149,6 +149,29 @@ class MeshTests(unittest.TestCase):
             ["mesh normals must face outward"],
         )
 
+    def test_microscopic_shell_cleanup_retains_larger_inverted_shells(self) -> None:
+        import trimesh
+
+        from sim_asset_tools.mesh.validation import (
+            remove_microscopic_inverted_shells,
+            validate_mesh,
+        )
+
+        body = trimesh.creation.box()
+        for extents in ([0.2, 0.2, 0.2], [0.1, 0.1, 1e-7]):
+            with self.subTest(extents=extents):
+                shell = trimesh.creation.box(extents=extents)
+                shell.invert()
+                shell.apply_translation((2, 0, 0))
+                mesh = trimesh.util.concatenate([body, shell])
+                cleaned, removed = remove_microscopic_inverted_shells(mesh)
+                self.assertIs(cleaned, mesh)
+                self.assertEqual(removed, 0)
+                self.assertEqual(
+                    validate_mesh(cleaned, watertight=True),
+                    ["mesh normals must face outward"],
+                )
+
 
 @unittest.skipUnless(_HAS_PROPERTY_DEPS, "requires mesh property dependencies")
 class MeshPropertyTests(unittest.TestCase):

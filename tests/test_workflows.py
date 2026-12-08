@@ -193,6 +193,46 @@ class ObjectWorkflowTests(unittest.TestCase):
                     self.assertEqual(manifest["models"], {model_name: ["object"]})
                     self.assertEqual(check_object(result.output_directory), [])
 
+    def test_prepare_object_discards_a_microscopic_inverted_acvd_shell(self) -> None:
+        import numpy as np
+        import trimesh
+
+        from sim_asset_tools.mesh import load_mesh, validate_mesh
+        from sim_asset_tools.workflows import ObjectRecipe, prepare_object
+        from sim_asset_tools.workflows import object as object_workflow
+
+        with tempfile.TemporaryDirectory() as value:
+            root = Path(value)
+            source = root / "box.obj"
+            body = trimesh.creation.box()
+            body.apply_translation((20, 30, 40))
+            body.export(source)
+            shell = trimesh.creation.box(extents=(.001, .001, .001))
+            shell.invert()
+            shell.apply_translation((20.51, 30, 40))
+            acvd_result = trimesh.util.concatenate([body, shell])
+
+            def remesh(_input_path, output_path, *_args):
+                acvd_result.export(output_path)
+                return output_path
+
+            def decompose(mesh, **_kwargs):
+                self.assertEqual(len(mesh.faces), len(body.faces))
+                np.testing.assert_array_equal(mesh.bounds, body.bounds)
+                return [mesh.copy()]
+
+            with (
+                mock.patch.object(object_workflow, "prepare_surface", side_effect=remesh),
+                mock.patch.object(object_workflow, "decompose_mesh", side_effect=decompose),
+            ):
+                result = prepare_object(
+                    source, root / "asset", recipe=ObjectRecipe(normalize=False), formats=("mjcf",)
+                )
+
+            published = load_mesh(result.output_directory / "visual.obj")
+            self.assertEqual(validate_mesh(published, watertight=True), [])
+            np.testing.assert_array_equal(published.bounds, body.bounds)
+
     def test_prepare_object_writes_a_valid_self_describing_bundle(self) -> None:
         import trimesh
         from xml.etree import ElementTree as ET

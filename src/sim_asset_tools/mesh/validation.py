@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 
-def _component_volumes(vertices, faces, np) -> list[float]:
-    """Compute signed volumes without Trimesh's optional graph backends."""
+def _component_geometry(vertices, faces, np):
+    """Index faces by vertex-connected component, with signed local volumes."""
     parents = list(range(len(vertices)))
 
     def find(vertex: int) -> int:
@@ -23,19 +23,52 @@ def _component_volumes(vertices, faces, np) -> list[float]:
         union(int(first), int(second))
         union(int(first), int(third))
 
-    signed_face_volumes = (
-        np.einsum(
-            "ij,ij->i",
-            vertices[faces[:, 0]],
-            np.cross(vertices[faces[:, 1]], vertices[faces[:, 2]]),
-        )
-        / 6.0
-    )
-    volumes: dict[int, float] = {}
-    for face, volume in zip(faces, signed_face_volumes, strict=True):
-        root = find(int(face[0]))
-        volumes[root] = volumes.get(root, 0.0) + float(volume)
-    return list(volumes.values())
+    roots = [find(int(face[0])) for face in faces]
+    _, first_faces, labels = np.unique(roots, return_index=True, return_inverse=True)
+    first_vertices = vertices[faces[first_faces, 0]]
+    # Integrating in component-local coordinates avoids cancellation on tiny
+    # shells when the prepared mesh retains an offset source origin.
+    a, b, c = (vertices[faces] - first_vertices[labels, None]).transpose(1, 0, 2)
+    signed_face_volumes = np.einsum("ij,ij->i", a, np.cross(b, c)) / 6.0
+    volumes = np.bincount(labels, weights=signed_face_volumes, minlength=len(first_faces))
+    return labels, volumes
+
+
+def remove_microscopic_inverted_shells(mesh):
+    """Remove disconnected inverted shells that are small in volume and extent."""
+    import numpy as np
+
+    if validate_mesh(mesh) or not mesh.is_watertight or not mesh.is_winding_consistent:
+        return mesh, 0
+
+    vertices = np.asarray(mesh.vertices)
+    faces = np.asarray(mesh.faces)
+    labels, volumes = _component_geometry(vertices, faces, np)
+    largest = int(volumes.argmax())
+    reference_volume = volumes[largest]
+    if reference_volume <= 0:
+        return mesh, 0
+
+    candidates = np.flatnonzero((volumes < 0) & (volumes >= -1e-8 * reference_volume))
+    if not len(candidates):
+        return mesh, 0
+
+    reference_extent = np.ptp(vertices[faces[labels == largest]], axis=(0, 1)).max()
+    keep = np.ones(len(volumes), dtype=bool)
+    for label in candidates:
+        extent = np.ptp(vertices[faces[labels == label]], axis=(0, 1)).max()
+        # A spatially large thin sheet can have a small signed volume.
+        if extent <= 0.005 * reference_extent:
+            keep[label] = False
+
+    removed_count = int(np.count_nonzero(~keep))
+    if not removed_count:
+        return mesh, 0
+
+    cleaned = mesh.copy()
+    cleaned.update_faces(keep[labels])
+    cleaned.remove_unreferenced_vertices()
+    return cleaned, removed_count
 
 
 def validate_mesh(mesh, *, watertight: bool = False) -> list[str]:
@@ -71,6 +104,6 @@ def validate_mesh(mesh, *, watertight: bool = False) -> list[str]:
             errors.append("mesh must be watertight")
         elif not mesh.is_winding_consistent:
             errors.append("mesh winding must be consistent")
-        elif any(volume <= 0.0 for volume in _component_volumes(vertices, faces, np)):
+        elif np.any(_component_geometry(vertices, faces, np)[1] <= 0):
             errors.append("mesh normals must face outward")
     return errors
